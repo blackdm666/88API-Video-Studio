@@ -1351,7 +1351,7 @@ async function cmdImage(cfg, args) {
     const last = failResults.flatMap((r) => r.errs).join(" ");
     if (failResults.some((r) => r.fatal)) log(fatalHint(last)); else log(upstreamHint(last));
   }
-  if (!refs.length) log("[提示] 想锁角色/产品一致性？加 --ref <图> 垫图重出；对清晰度不满意可换 --model gpt-image-2-4k 重试。");
+  if (!refs.length) log("[提示] 想锁角色/产品一致性？加 --ref <图> 垫图重出；对清晰度不满意可换 --model 4k（gpt-image-2 的 4K 档）重试。");
 }
 // ---------- concat (ffmpeg) ----------
 function cmdConcat(cfg, args) {
