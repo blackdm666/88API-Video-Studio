@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// seedance-studio CLI — 88api.ai dynamic video catalog + gpt-image keyframes
+// seedance-studio CLI — 88API dynamic video catalog + gpt-image keyframes
 // Zero-dependency Node 18+. Config: ~/.88api/video-studio.json (shared folder with 88API-image-gen)
 import { readFileSync, writeFileSync, mkdirSync, existsSync, createWriteStream, readdirSync, statSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
@@ -11,7 +11,7 @@ import { pipeline } from "node:stream/promises";
 import { createHash } from "node:crypto";
 import { DEFAULT_VIDEO_ADAPTER, VIDEO_MODEL_ADAPTERS, mergeVideoCapabilities, parseVideoPriceExpression, priceForVideoRequest, estimateVideoCost } from "./video-contract.mjs";
 
-const PLUGIN_VERSION = "0.12.1";
+const PLUGIN_VERSION = "0.13.0";
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SCRIPT_PATH);
 
@@ -25,7 +25,7 @@ const IMAGE_GEN_CONFIG_PATH = join(CONFIG_DIR, "image-gen.json");
 const IMAGE2_CONFIG_PATH = join(homedir(), ".codex", "88api-image-gen-config.json");
 const NANO_CONFIG_PATHS = [join(CONFIG_DIR, "nano-banana.json"), join(homedir(), ".codex", "88api-nano-banana-config.json")];
 const DEFAULTS = {
-  baseUrl: "https://88api.ai",
+  baseUrl: "https://88api.net",
   videoModel: "",
   imageModel: "gpt-image-2",
   accessToken: "",
@@ -39,6 +39,10 @@ const ENV = {
   accessToken: ["SEEDANCE_STUDIO_ACCESS_TOKEN", "RELAY_88API_ACCESS_TOKEN"],
   userId: ["SEEDANCE_STUDIO_USER_ID", "RELAY_88API_USER_ID"],
 };
+// 88API 素材上传返回的域名（2026-12-07 起为 assets.88api.net，旧的 assets.88api.ai 读写同一存储）。
+const MEDIA_UPLOAD_ORIGINS = new Set(["https://assets.88api.net", "https://assets.88api.ai"]);
+// 0.13.0 之前保存的默认地址；88api.ai 在中国大陆不可用，读到时改用 88api.net（同一账号、同一 Key）。
+const LEGACY_BASE_URLS = new Set(["https://88api.ai", "https://api.88api.ai"]);
 const VIDEO_ENDPOINT_TYPES = new Set(["openai-video", "openai_video", "video-generation"]);
 const AUTH_IDENTITY_VIDEO_LOCK = "【授权真人身份唯一基准】第一张普通参考图（不含首帧/尾帧）是用户明确授权使用的真人身份照片，只控制人物的脸、五官比例、发型、肤色、体型与稳定可见特征。首帧、尾帧及其它 AI 关键帧只控制场景、服装、构图和状态，不得改写人物身份；发生冲突时一律以该真人身份图为准。不要迁移身份图中的背景、镜面重复人物、文字、Logo 或无关物品。保留真实面部不对称、自然皮肤纹理与拍摄质感，禁止标准化美化和换脸。";
 const AUTH_IDENTITY_IMAGE_LOCK = "【授权真人身份唯一基准】第一张参考图是用户明确授权使用的真人身份照片，只控制人物的脸、五官比例、发型、肤色、体型与稳定可见特征。其它参考图只控制场景、服装、构图或风格，不得改写身份；发生冲突时一律以第一张身份图为准。保留真实面部不对称、自然皮肤纹理与拍摄质感，禁止标准化美化和换脸。";
@@ -65,8 +69,11 @@ const IMG_MODELS = {
   "gpt-image-2.5-flare": { id: "gpt-image-2.5-flare", kind: "images", scale: "2k", note: "Image 2.5 Flare；插件使用 2K 尺寸预设，支持文生图和 --ref 编辑" },
   "gpt-image-2.5-sunburst": { id: "gpt-image-2.5-sunburst", kind: "images", scale: "2k", note: "Image 2.5 Sunburst；插件使用 2K 尺寸预设，支持文生图和 --ref 编辑" },
   "gpt-image-2":     { id: "gpt-image-2",     kind: "images", scale: "2k", note: "默认模型·稳定 2K 档（16:9≈2048×1152、2:3=1360×2048，返回 URL；OpenAI 上游）；出图稳、支持 --ref 垫图/锁角色；网关侧对该模型自带兜底，插件不再自建兜底" },
-  "gpt-image-2-4k":  { id: "gpt-image-2-4k",  kind: "images", scale: "4k", note: "高清档（16:9 实测真 4K UHD 3840×2160；方图约 2880²，返回 URL；OpenAI 上游）。仅在 --model 4k/gpt-image-2-4k 显式请求时调用；88api 侧该渠道时有时无，断渠道会直接报错（不自动回退）" },
+  // 88API 已下线单独的 gpt-image-2-4k 模型：同一个 gpt-image-2 传 4K 尺寸即可（预设键保留，兼容旧配置和 --model 4k）。
+  "gpt-image-2-4k":  { id: "gpt-image-2",     kind: "images", scale: "4k", note: "gpt-image-2 的 4K 档（同一模型传 4K 尺寸：16:9 为 3840×2160，方图约 2880²，返回 URL）。仅在 --model 4k/gpt-image-2-4k 显式请求时使用" },
 };
+// 预设键（用于兜底链、尺寸档）和实际发给上游的模型 id 不一定相同，如 4K 档发的是 gpt-image-2。
+for (const [key, preset] of Object.entries(IMG_MODELS)) preset.key = key;
 // 友好别名 → 预设键
 const IMG_ALIASES = {
   "4k":"gpt-image-2-4k","gpt-4k":"gpt-image-2-4k","gpt-image-2-4k":"gpt-image-2-4k",
@@ -85,7 +92,7 @@ function resolveImgModel(name) {
   const key = IMG_ALIASES[String(name).toLowerCase()];
   if (key) return IMG_MODELS[key];
   const id = String(name);
-  return { id, kind: "images", scale: "native", note: "(自定义模型 id，按原生尺寸提交)" };
+  return { key: id, id, kind: "images", scale: "native", note: "(自定义模型 id，按原生尺寸提交)" };
 }
 function imgSize(aspect, scale) {
   const table = scale === "4k" ? IMG_ASPECTS_4K : IMG_ASPECTS;
@@ -133,7 +140,7 @@ const CAPS = [
   "音频反推：默认 gemini-3.7-flash，通过 /v1/chat/completions 的 input_audio 一次拆解台词、BGM 与音效。",
   "生图（关键帧/锚定图，gpt-image 家族；2.5 使用插件 2K 预设）：",
   "  • 默认 gpt-image-2（OpenAI 上游，/v1/images）：稳定 2K 档（16:9≈2048×1152、2:3=1360×2048），出图稳、支持 --ref；不写 --model 即用它。网关侧对 image2 自带兜底，插件不再自建兜底链。",
-  "  • gpt-image-2-4k（`--model 4k` / `--model gpt-image-2-4k` 显式请求）：16:9 出真 4K UHD 3840×2160；方图约 2880²（返回 URL）。88api 侧该渠道时有时无，断渠道直接报错、不自动回退。",
+  "  • 4K 档（`--model 4k` / `--model gpt-image-2-4k` 显式请求）：仍是 gpt-image-2，传 4K 尺寸，16:9 出 3840×2160；方图约 2880²（返回 URL）。",
   "  • 错误分类分流：确定性错误(401/审核/模型名/400)立即停并诊断；上游熔断/容量/瞬时抖动(fetch failed/timeout/502/504)同模型快速重试 1 次，再不行报错交用户决定。",
   "  • gpt-image-2.5-flare / gpt-image-2.5-sunburst：用 --model 精确 ID 选择，使用插件 2K 尺寸预设，不改变默认模型。",
   "  • 参考图生图（垫图/锁角色/锁产品）：加 `--ref <图> [--ref <图>...]`——走 /v1/images/edits；功能三保产品/人物一致性首选",
@@ -198,6 +205,7 @@ function loadConfig() {
   return {
     ...DEFAULTS,
     ...stored,
+    baseUrl: LEGACY_BASE_URLS.has(String(stored.baseUrl || "").replace(/\/$/, "")) ? DEFAULTS.baseUrl : (stored.baseUrl || DEFAULTS.baseUrl),
     apiKey: apiKeyConfig.value,
     apiKeySource: apiKeyConfig.source,
     apiKeyCandidates,
@@ -242,7 +250,7 @@ function classifyImgError(msg) {
 function upstreamHint(msg) {
   const s = String(msg || "");
   if (/circuit breaker|temporarily suspended|no active tokens|no available (channel|account)|可用渠道不存在|503|no available channel/i.test(s))
-    return "\n88API 上游通道熔断/容量不足（非你的 Key/提示词/模型名问题），失败调用不产图、不计费。请前往 https://88api.ai 后台内联系客服！";
+    return "\n88API 上游通道熔断/容量不足（非你的 Key/提示词/模型名问题），失败调用不产图、不计费。请前往 https://88api.net 后台内联系客服！";
   return "";
 }
 // 确定性错误的对症提示（换模型也没用，先修这里）
@@ -250,7 +258,7 @@ function fatalHint(msg) {
   const s = String(msg || "").toLowerCase();
   if (/http 401|unauthorized|invalid api key|incorrect api key|missing api key/.test(s)) return "\n[诊断] Key 缺失、无效或无权限。在 Agent 客户端里使用时，请把可用的 88API Key 交给 Agent，由 Agent 一键重设并脱敏验证。";
   if (/content[_ ]?(policy|moderat)|moderation|nsfw|内容审核/.test(s)) return "\n[诊断] 内容审核未通过（非上游故障）→ 调整提示词/参考图后再试，勿反复重交。";
-  if (/model_not_found|not supported model/.test(s)) return "\n[诊断] 模型名/端点不匹配 → 检查 --model（内置 gpt-image-2、gpt-image-2-4k、gpt-image-2.5-flare、gpt-image-2.5-sunburst，也支持自定义 images 模型 id）。";
+  if (/model_not_found|not supported model/.test(s)) return "\n[诊断] 模型名/端点不匹配 → 检查 --model（内置 gpt-image-2、gpt-image-2-4k（即 gpt-image-2 的 4K 档）、gpt-image-2.5-flare、gpt-image-2.5-sunburst，也支持自定义 images 模型 id）。";
   if (/http 400|invalid parameter/.test(s)) return "\n[诊断] 请求参数不合法 → 检查 --aspect / --ref（参考图是否可读、是否 >8MB）。";
   return "\n[诊断] 确定性错误：换模型/重试无用，请按上面报文修正后再试。";
 }
@@ -282,7 +290,7 @@ function requireKey(cfg) {
   return cfg.apiKey;
 }
 function requireAccessToken(cfg) {
-  if (!cfg.accessToken) die('未配置 88API 个人访问令牌。请登录 https://88api.ai/，进入左侧“安全与访问 → 访问令牌 → 创建访问令牌”（权限只勾选“查看”类），创建后交给 Agent 一键配置。访问令牌只用于读取账户余额、模型目录、价格和可用状态，不用于付费生成。');
+  if (!cfg.accessToken) die('未配置 88API 个人访问令牌。请登录 https://88api.net/，进入左侧“安全与访问 → 访问令牌 → 创建访问令牌”（权限只勾选“查看”类），创建后交给 Agent 一键配置。访问令牌只用于读取账户余额、模型目录、价格和可用状态，不用于付费生成。');
   return cfg.accessToken;
 }
 async function api(cfg, method, path, body) {
@@ -910,7 +918,7 @@ async function uploadVideoImage(cfg, path) {
   // Upload credentials are scoped to this asset. Never forward the API Key.
   const target = new URL(permit.upload_url);
   const publicUrl = new URL(permit.url);
-  if (target.origin !== "https://assets.88api.ai" || publicUrl.origin !== target.origin || target.username || target.password
+  if (!MEDIA_UPLOAD_ORIGINS.has(target.origin) || publicUrl.origin !== target.origin || target.username || target.password
     || publicUrl.username || publicUrl.password || permit.method !== "PUT" || !permit.headers?.["X-Media-Upload-Token"]
     || permit.headers?.["Content-Type"] !== mime || Object.keys(permit.headers).some((h) => !["content-type", "x-media-upload-token"].includes(h.toLowerCase()))) {
     die("素材上传凭证的地址或请求头不符合 88API 规范");
@@ -1210,9 +1218,9 @@ async function generateOneImage(cfg, slot) {
   const errs = [];
   let fatal = false;
   for (let idx = 0; idx < chain.length && !fatal; idx++) {
-    const id = chain[idx];
+    const m = IMG_MODELS[chain[idx]] || resolveImgModel(chain[idx]);
+    const id = m.id;
     if (!imgAspectOk(id, aspect)) { errs.push(id + " → 跳过：该模型不支持 " + aspect + " 画幅"); continue; } // 别静默改比例
-    const m = IMG_MODELS[id] || resolveImgModel(id);
     const size = imgSize(aspect, m.scale);
     let attempt = 0;
     for (;;) {
@@ -1265,7 +1273,7 @@ async function cmdImage(cfg, args) {
   const dir = outDir(args);
   const noFallback = !!args["no-fallback"];
   // 兜底链：主模型 + 跨上游兜底（去重、去掉与主模型同款）。--no-fallback 只留主模型。
-  const chain = noFallback ? [primary.id] : [primary.id, ...IMG_FALLBACKS.filter(f => f !== primary.id)];
+  const chain = noFallback ? [primary.key] : [primary.key, ...IMG_FALLBACKS.filter(f => f !== primary.key)];
   const endpointOf = () => refs.length ? "/v1/images/edits (multipart)" : "/v1/images/generations";
 
   // 批次：每个提示词各出 n 张 → 总槽位；并发池并行跑（抄 88api-image-gen 的 dispatcher×N 结构）
@@ -1278,9 +1286,9 @@ async function cmdImage(cfg, args) {
 
   if (args["dry-run"]) {
     if (identityRefs.length) log("[IDENTITY] 授权真人原图已作为第一张生图参考直接附加；禁止锚定图套锚定图替代身份");
-    log("[DRY-RUN] 生图 " + total + " 张（" + prompts.length + " 提示词 × " + n + "）· 并发 " + lanes + " · 模型 " + chain.join(" → "));
-    for (const id of chain) {
-      const m = IMG_MODELS[id] || resolveImgModel(id);
+    log("[DRY-RUN] 生图 " + total + " 张（" + prompts.length + " 提示词 × " + n + "）· 并发 " + lanes + " · 模型 " + chain.map((k) => (IMG_MODELS[k] || resolveImgModel(k)).id).join(" → "));
+    for (const key of chain) {
+      const m = IMG_MODELS[key] || resolveImgModel(key);
       const size = imgSize(aspect, m.scale);
       log(JSON.stringify({ model: m.id, endpoint: cfg.baseUrl + endpointOf(m.id), note: m.note, prompt: imageApiPrompt(prompts[0], size), n: 1, size, refs }, null, 2));
     }
@@ -1292,7 +1300,7 @@ async function cmdImage(cfg, args) {
   if (identityRefs.length) log("[IDENTITY] 授权真人原图已作为第一张生图参考直接附加；输出关键帧不得取代身份权威");
   const submit = refs.length ? "参考图生图 " + total + " 张 ←垫图 " + refs.length + " 张" : "生图 " + total + " 张 " + primarySpec;
   log("[submit] " + submit + "（" + prompts.length + " 提示词 × " + n + "，并发 " + lanes + "）· 模型 " + primary.id
-    + (chain.length > 1 ? " → 兜底 " + chain.slice(1).join("/") : "（网关自带兜底，插件不再自建）") + " · " + endpointOf(primary.id));
+    + (chain.length > 1 ? " → 兜底 " + chain.slice(1).map((k) => (IMG_MODELS[k] || resolveImgModel(k)).id).join("/") : "（网关自带兜底，插件不再自建）") + " · " + endpointOf(primary.id));
 
   const batchTs = Date.now();
   const pad = (x) => String(x).padStart(2, "0");
@@ -1343,7 +1351,7 @@ async function cmdImage(cfg, args) {
     const last = failResults.flatMap((r) => r.errs).join(" ");
     if (failResults.some((r) => r.fatal)) log(fatalHint(last)); else log(upstreamHint(last));
   }
-  if (!refs.length) log("[提示] 想锁角色/产品一致性？加 --ref <图> 垫图重出；对清晰度不满意可换 --model gpt-image-2-4k 重试。");
+  if (!refs.length) log("[提示] 想锁角色/产品一致性？加 --ref <图> 垫图重出；对清晰度不满意可换 --model 4k（gpt-image-2 的 4K 档）重试。");
 }
 // ---------- concat (ffmpeg) ----------
 function cmdConcat(cfg, args) {
@@ -1714,7 +1722,7 @@ async function main(argv = process.argv.slice(2)) {
     '  生图:  node studio.mjs image --prompt "..." [--prompt "..." ...] [--aspect 16:9] [--n 1-4] [--concurrency 1-10] [--model gpt-image-2-4k] [--identity-ref 授权真人图] [--ref 场景/产品图 ...] [--dry-run]',
     "          多张并发：重复 --prompt 出多张不同图，或 --n 每个提示词出几张；总量 = 提示词数 × n，用并发池并行跑（默认并发 3、上限 10）",
     "          可选 --model gpt-image-2.5-flare / gpt-image-2.5-sunburst（插件 2K 预设）；",
-    "          默认 gpt-image-2(稳定 2K，网关自带兜底)；要更高清加 --model gpt-image-2-4k(16:9 真 4K UHD，断渠道直接报错)；均走 /v1/images，支持 --ref 垫图锁角色",
+    "          默认 gpt-image-2(稳定 2K，网关自带兜底)；要更高清加 --model 4k(仍是 gpt-image-2，传 4K 尺寸，16:9 为 3840×2160)；均走 /v1/images，支持 --ref 垫图锁角色",
     "  拼接:  node studio.mjs concat --dir <segments目录> [--input a.mp4 --input b.mp4] [--out final.mp4] [--reencode]",
     "  运动理解: node studio.mjs depth --video <片> [--mode auto|character|landscape|action] [--fps N] [--no-depth] [--out 目录]",
     "          题材自适应：character=真深度读人物动作/前后景；landscape=运动热图+原帧光色、跳深度(--with-depth 强开)；action=多人骨架(YOLO-pose)+运动+深度读武打连招(--no-pose 关骨架)；auto=都出自己挑。所有模式都出 motion_heat 读运镜",

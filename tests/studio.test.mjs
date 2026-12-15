@@ -420,3 +420,38 @@ test("merges pricing, account visibility, API-key visibility and balance from re
   assert.equal(account.balance, 5);
   assert.equal(account.used, 1);
 });
+
+test("0.13.0: saved 88api.ai base URLs move to 88api.net and the 4K preset sends gpt-image-2 at 4K", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "seedance-net-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const configDir = join(home, ".88api");
+  mkdirSync(configDir, { recursive: true });
+  const cliPath = fileURLToPath(new URL("../plugins/seedance-studio/skills/seedance-studio/scripts/studio.mjs", import.meta.url));
+  const env = { ...process.env, USERPROFILE: home, HOME: home, API88_CONFIG_DIR: configDir };
+  delete env.SEEDANCE_STUDIO_API_KEY;
+  delete env.API88_KEY;
+  const runCli = (args) => new Promise((resolveRun) => {
+    const child = spawn(process.execPath, [cliPath, ...args], { env, windowsHide: true });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (code) => resolveRun({ code, stdout, stderr }));
+  });
+  for (const legacy of ["https://88api.ai", "https://api.88api.ai/", "https://88api.ai/"]) {
+    writeFileSync(join(configDir, "video-studio.json"), JSON.stringify({ baseUrl: legacy, apiKey: "sk-test-only" }));
+    const run = await runCli(["--get-config"]);
+    assert.equal(run.code, 0, run.stderr);
+    assert.equal(JSON.parse(run.stdout).baseUrl, "https://88api.net");
+  }
+  writeFileSync(join(configDir, "video-studio.json"), JSON.stringify({ baseUrl: "http://127.0.0.1:9", apiKey: "sk-test-only" }));
+  const custom = await runCli(["--get-config"]);
+  assert.equal(JSON.parse(custom.stdout).baseUrl, "http://127.0.0.1:9");
+
+  writeFileSync(join(configDir, "video-studio.json"), JSON.stringify({ apiKey: "sk-test-only" }));
+  const dryRun = await runCli(["image", "--prompt", "poster", "--aspect", "16:9", "--model", "4k", "--dry-run", "--out", join(home, "out")]);
+  assert.equal(dryRun.code, 0, dryRun.stderr);
+  assert.match(dryRun.stdout, /https:\/\/88api\.net\/v1\/images\/generations/);
+  assert.match(dryRun.stdout, /"model": "gpt-image-2"/);
+  assert.match(dryRun.stdout, /3840x2160/);
+  assert.doesNotMatch(dryRun.stdout, /"model": "gpt-image-2-4k"/);
+});

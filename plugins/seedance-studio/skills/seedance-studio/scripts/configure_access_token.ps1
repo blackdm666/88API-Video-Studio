@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$BaseUrl = 'https://88api.ai'
+    [string]$BaseUrl = 'https://88api.net'
 )
 
 $secureToken = Read-Host -Prompt '输入 88API 个人访问令牌（输入内容会隐藏）' -AsSecureString
