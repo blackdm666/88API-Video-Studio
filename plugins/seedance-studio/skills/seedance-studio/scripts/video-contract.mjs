@@ -1,5 +1,5 @@
 // Public 88API contract, verified 2026-09-17:
-// https://88api.ai/zh/docs/api/video/video-api-standard/
+// https://88api.net/zh/docs/api/video/video-api-standard/
 // These are public sales IDs, never the gateway's internal plugin/upstream IDs.
 export const DEFAULT_VIDEO_ADAPTER = Object.freeze({
   name: "88api-video-tasks",

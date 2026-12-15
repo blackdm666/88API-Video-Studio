@@ -1,6 +1,6 @@
 # 88API-Video-Studio
 
-**一个插件调用 [88API](https://88api.ai/) 的全部视频模型。** 实时读取当前视频模型、价格、能力与可用状态，由你选择模型后生成单条短片或 TVC/广告片，还能反推参考视频、整理可复刻工程包。
+**一个插件调用 [88API](https://88api.net/) 的全部视频模型。** 实时读取当前视频模型、价格、能力与可用状态，由你选择模型后生成单条短片或 TVC/广告片，还能反推参考视频、整理可复刻工程包。
 
 支持 **Claude Code、Codex、ZCode、DeepSeek Harness、Trae**，以及 Cursor、Cline、Gemini CLI 等能读 `SKILL.md` 技能、能运行本机 Node.js 18+ 的客户端。
 
@@ -74,7 +74,7 @@
 - 🎬 动态视频目录与模型适配：从 `/api/pricing` 获取当前视频模型、价格和能力，再按各模型的 88API 规范选择提交模型名、端点和请求参数，并与 `/api/user/models`、`/v1/models` 交叉验证
 - 💰 账户与计费：只读查询余额，按实时计价单位显示单价，并在付费提交前计算本次估算金额
 - 🎧 `gemini-3.7-flash`：默认用于视频音频反推，一次拆出台词、BGM 和音效时间线
-- 🖼 gpt-image-2 / gpt-image-2-4k / gpt-image-2.5-flare / gpt-image-2.5-sunburst 生图：关键帧预审、人物/产品/场景锚定图（跨段一致性）
+- 🖼 gpt-image-2（含 4K 档）/ gpt-image-2.5-flare / gpt-image-2.5-sunburst 生图：关键帧预审、人物/产品/场景锚定图（跨段一致性）
 - 👤 授权人物直传：用户另行提供并指定的人物原图作为唯一身份权威，每张关键帧与视频请求都直接携带，避免 AI 图套 AI 图造成身份漂移和合成感
 - 🔍 反推：ffmpeg 抽帧 + Agent 逐帧观察，零 API 成本，证据优先防幻觉
 - 🧵 拼接：`concat` 命令流复制拼段（异常时 `--reencode`）
@@ -82,7 +82,7 @@
 - 📡 任务监控：提交后立即返回任务ID，Agent提示用户耐心等待并持续输出状态心跳，直到下载完成
 - 🧾 参考图审计：图生视频必须通过 `--require-image` 和 `[REFERENCE-AUDIT]`，缺图时在付费前拦截
 
-图片生成默认使用 `gpt-image-2`。明确点名时可传 `--model gpt-image-2.5-flare` 或 `--model gpt-image-2.5-sunburst`；两个新模型使用插件 2K 预设，不代表上游仅支持 2K。用户未指定其它模型而明确要求4K时使用 `gpt-image-2-4k`；只有明确点名 Nano Banana/Gemini 时才转到 Gemini 图片插件。
+图片生成默认使用 `gpt-image-2`。明确点名时可传 `--model gpt-image-2.5-flare` 或 `--model gpt-image-2.5-sunburst`；两个新模型使用插件 2K 预设，不代表上游仅支持 2K。用户未指定其它模型而明确要求4K时传 `--model 4k`（仍是 `gpt-image-2`，按 4K 尺寸出图）；只有明确点名 Nano Banana/Gemini 时才转到 Gemini 图片插件。
 
 插件在询问凭据前会运行程序级 `preflight`。它能识别本插件自己的配置，也会复用本机 [88API-Image-Gen](https://github.com/blackdm666/88API-image-gen)（`~/.88api/image-gen.json`）或旧版 88API-Nano-Banana 已保存的 88API Key；预检显示有效时不会重复索要。
 
@@ -90,14 +90,14 @@
 
 - 能读 `SKILL.md` 技能、能运行本机命令的 Agent 客户端（见上方“安装”）+ Node.js 18+
 - ffmpeg（反推与拼接需要）
-- 一个 88api.ai API Key（建议 `auto` 分组，用于生成）
-- 一个 88api.ai 个人访问令牌（用于只读查询余额、价格、能力和状态）
+- 一个 88API API Key（建议 `auto` 分组，用于生成）
+- 一个 88API 个人访问令牌（用于只读查询余额、价格、能力和状态）
 
 ## 创建并配置 88API 凭据
 
 ### 1. 注册并登录
 
-打开 [88api.ai](https://88api.ai/) 注册账号并登录。
+打开 [88api.net](https://88api.net/) 注册账号并登录。
 
 ### 2. 创建生成 API Key
 
@@ -183,13 +183,13 @@ node plugins/seedance-studio/skills/seedance-studio/scripts/studio.mjs concat --
 
 - 提示词方法论 references 改编自 [allenGKC/Seedance-2.5](https://github.com/allenGKC/Seedance-2.5)（MIT，见 THIRD-PARTY-LICENSE-seedance25os.txt）。
 - 反推与复刻方法论参考社区证据优先实践（fkyhdd、daihuo-fanpai 等项目的公开经验），正文为本项目重写。
-- 插件结构与姊妹插件 [blackdm666/88API-image-gen](https://github.com/blackdm666/88API-image-gen) 保持一致；接口规格来自 88api.ai 官方文档。
+- 插件结构与姊妹插件 [blackdm666/88API-image-gen](https://github.com/blackdm666/88API-image-gen) 保持一致；接口规格来自 88API 官方文档。
 
 非 ByteDance / 即梦 / Dreamina / 88api 官方项目。
 
 ## 项目信息
 
-- 版本：`0.12.1`
+- 版本：`0.13.0`
 - GitHub：[blackdm666/88API-Video-Studio](https://github.com/blackdm666/88API-Video-Studio)（原 `seedance-studio`，旧地址自动跳转）
 - 插件名：`seedance-studio@seedance-studio-plugins`（Claude Code、Codex、ZCode 相同）；DeepSeek Harness 插件包名 `seedance-studio`
 - 更新记录：[CHANGELOG.md](CHANGELOG.md)

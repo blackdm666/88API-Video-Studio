@@ -2,7 +2,7 @@
   "name": "seedance-studio-plugins",
   "owner": {
     "name": "88api.ai",
-    "url": "https://88api.ai/"
+    "url": "https://88api.net/"
   },
   "description": "88API 视频插件市场（Claude Code / ZCode）",
   "plugins": [
@@ -12,10 +12,10 @@
       "source": "./plugins/seedance-studio",
       "description": "一个插件调用 88API 全部视频模型，一句话出短片和广告片，还能反推参考视频。适配 Claude、Codex、ZCode、DSH 等多种客户端！",
       "icon": "https://raw.githubusercontent.com/blackdm666/88API-Video-Studio/main/plugins/seedance-studio/assets/plugin-logo.png",
-      "homepage": "https://88api.ai/",
+      "homepage": "https://88api.net/",
       "author": {
         "name": "88api.ai",
-        "url": "https://88api.ai/"
+        "url": "https://88api.net/"
       },
       "category": "productivity"
     }

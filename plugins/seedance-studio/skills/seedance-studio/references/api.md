@@ -1,12 +1,12 @@
 # 88API 账户、模型目录与生成 API 速查
 
-来源：[88API 视频 API 完整调用规范](https://88api.ai/zh/docs/api/video/video-api-standard/)（2026-09-17 核对，含 2026-09-15 任务迁移说明）及当日鉴权模型目录。服务端的任务插件由 NewAPI 管理；客户端仍使用公开 `/v1/videos`，不要直接调用内部插件端点或上游模型。
+来源：[88API 视频 API 完整调用规范](https://88api.net/zh/docs/api/video/video-api-standard/)（2026-09-17 核对，含 2026-09-15 任务迁移说明）及当日鉴权模型目录。服务端的任务插件由 NewAPI 管理；客户端仍使用公开 `/v1/videos`，不要直接调用内部插件端点或上游模型。
 
 ## 基本信息
 
 | 项目 | 值 |
 |---|---|
-| Base URL | `https://88api.ai` |
+| Base URL | `https://88api.net` |
 | 视频模型名 | 不硬编码；从已鉴权的 `GET /api/pricing` 实时读取，用户明确选择后保存精确模型 ID |
 | 提交任务 | `POST /v1/videos` |
 | 查询任务 | `GET /v1/videos/{id}` |
@@ -72,7 +72,7 @@ API Key读取优先级：`SEEDANCE_STUDIO_API_KEY` → `API88_KEY` → `~/.88api
 
 ### 本地图片与公网素材
 
-非 Veo 模型的 `--image`、`--identity-image`、`--first-frame` 和 `--last-frame` 支持本地图片。CLI 在正式生成前用 `/v1/media/uploads` 申请凭证（真实字节数、MIME、SHA-256 Base64URL），再用短期凭证 PUT 到 `assets.88api.ai`，最终只把 HTTPS URL 放进生成请求。上传地址不接收 API Key；`--dry-run` 只列本地路径占位，不上传、不生成。Veo 图片转换为 Base64，远程图片会先匿名下载。
+非 Veo 模型的 `--image`、`--identity-image`、`--first-frame` 和 `--last-frame` 支持本地图片。CLI 在正式生成前用 `/v1/media/uploads` 申请凭证（真实字节数、MIME、SHA-256 Base64URL），再用短期凭证 PUT 到 `assets.88api.net`（旧的 `assets.88api.ai` 也接受），最终只把 HTTPS URL 放进生成请求。上传地址不接收 API Key；`--dry-run` 只列本地路径占位，不上传、不生成。Veo 图片转换为 Base64，远程图片会先匿名下载。
 
 视频/音频参考目前仍由 `--video-url` / `--audio-url` 接收匿名可下载的公网 HTTPS 直链；不能传本地路径、HTTP 或 Data URL。素材格式、时长和文件大小还要符合所选模型限制，成功上传不能增加模型能力。上传素材及站内归档结果通常保存 30 天，官方结果地址按来源有效期处理。
 
@@ -83,19 +83,19 @@ Image2 行保留 2026-08 实测记录；两个 Image 2.5 模型 ID 和 Images AP
 | 别名 | 模型 id | 端点/返回 | 输出预设或既有实测 | 用途 |
 |---|---|---|---|---|
 | （**默认**）`2`/`image2`/`gpt`/`gpt2` | `gpt-image-2` | `/v1/images/generations`（`--ref` 时 `/v1/images/edits` multipart） / **url PNG** | **稳定 2K 档**：16:9≈2048×1152、2:3=1360×2048、方图 2048² | 默认出图主力，不写 `--model` 即用它；出图稳、**支持 `--ref` 垫图/锁角色/锁产品**；newapi 网关对该模型自带兜底 |
-| `4k`/`gpt-image-2-4k`（显式请求） | `gpt-image-2-4k` | `/v1/images/generations` / **url**（Adobe Firefly S3，OpenAI 上游） | **16:9=3840×2160 真 4K UHD**；方图约 2880² | 仅在 `--model 4k`/`gpt-image-2-4k` 显式请求时用（海报级高清）。**88api 侧该渠道时有时无**（断渠道回 `500 … 可用渠道不存在`），**断渠道直接报错、不自动回退** |
+| `4k`/`gpt-image-2-4k`（显式请求） | `gpt-image-2`（传 4K 尺寸） | `/v1/images/generations`（`--ref` 时 `/v1/images/edits`） / **url** | **16:9=3840×2160**；方图约 2880² | 仅在 `--model 4k`/`gpt-image-2-4k` 显式请求时用（海报级高清）。88API 已下线单独的 `gpt-image-2-4k` 模型，插件 0.13.0 起把这个预设发成 `gpt-image-2` + 4K 尺寸 |
 | 精确 ID | `gpt-image-2.5-flare` | `/v1/images/generations` / `/v1/images/edits` | 插件 2K 预设 | 显式选择 Image 2.5 Flare |
 | 精确 ID | `gpt-image-2.5-sunburst` | `/v1/images/generations` / `/v1/images/edits` | 插件 2K 预设 | 显式选择 Image 2.5 Sunburst |
 
 - 命令：`node studio.mjs image --prompt "..." [--prompt "..." ...] [--aspect 16:9] [--n 1-4] [--concurrency 1-10] [--model gpt-image-2-4k] [--identity-ref 授权真人原照片] [--ref 场景/产品参考图 ...]`
 - **批量并发出图**：可重复 `--prompt` 出多张不同图，或 `--n` 每个提示词出几张；**总量 = 提示词数 × n**，交给并发池并行跑（`--concurrency` 默认 3、上限 10）。**并发结构抄自 `88api-image-gen`**（`MAX_CONCURRENCY=10`、默认 `concurrency=3`）：`N` 个 dispatcher 从共享游标拉任务，`Promise.all(Array.from({length:N}, dispatcher))`，跑完一个立刻拉下一个；单 key 场景已裁掉参考插件的多 worker/粘性分组。**每张都是独立单图请求**（不用服务端 `n` 批量），各自独立请求与重试（瞬时抖动同模型快速重试 1 次），单张失败/存盘异常不炸整批；输出文件名 `keyframe_<批次时间戳>_<槽位序号>.png`。默认并发保守（3），是为了别把单 key 的上游打到熔断（429/circuit breaker）；批量越大越要留意上游容量。
-- **默认 `gpt-image-2`**（不写 `--model` 即用它，稳定 2K）。**插件不再自建兜底链**——newapi 网关对 `gpt-image-2` 已自带兜底。要海报级更高清再显式 `--model gpt-image-2-4k`（16:9 真 4K UHD 3840×2160）；但该 4K 渠道在 88api 侧时有时无、断渠道会直接报 `500 … 可用渠道不存在`，**不自动回退**（交用户决定重试或降级回默认 2K）。
+- **默认 `gpt-image-2`**（不写 `--model` 即用它，稳定 2K）。**插件不再自建兜底链**——newapi 网关对 `gpt-image-2` 已自带兜底。要海报级更高清再显式 `--model 4k`（仍是 `gpt-image-2`，传 4K 尺寸，16:9 为 3840×2160），失败**不自动回退**（交用户决定重试或降级回默认 2K）。
 - **两档都走 Images API**（`/v1/images/*`，OpenAI 协议，别再混 chat 端点）：文生图 `POST /v1/images/generations`；带 `--ref` 的垫图/改图 `POST /v1/images/edits`（multipart，字段 `image[]` 可多次）。返回解析兼容 `b64_json`/`base64`/`image.b64_json`/`url`。
-- **上游熔断/容量类报错**（`circuit breaker` / `temporarily suspended` / `no active tokens` / `可用渠道不存在`）是 88api 上游容量/渠道问题，**非 Key/提示词/模型名问题**，失败调用不产图不计费；默认 `gpt-image-2` 由 newapi 网关侧兜底，插件只对**瞬时抖动同模型重试 1 次**；若显式用 `gpt-image-2-4k` 撞上断渠道则**直接报错**（稍后重试、或降级回默认 2K），也可前往 https://88api.ai 后台联系客服。
-- **生图错误按类型分流**（`classifyImgError`，判定口径同参考插件）：① **确定性错误**（401/无权限、内容审核/nsfw、`model_not_found`/端点不匹配、400 参数）→ **立即停并对症诊断**，换模型/重试都无用；② **熔断/容量/断渠道** → 报错并提示（默认 image2 由网关兜底；4K 断渠道交用户决定重试/降级）；③ **瞬时抖动**（fetch failed / timeout / socket hang up / 502/504）→ **同模型快速重试 1 次**，再不行报错。
-- **不满意画面内容或参考还原度**：手动 `--ref <首图>` 垫图重出（锁角色/产品一致性），或 `--model gpt-image-2-4k` 换更高清档重试——每次成功后 CLI 也会提示这一点。
+- **上游熔断/容量类报错**（`circuit breaker` / `temporarily suspended` / `no active tokens` / `可用渠道不存在`）是 88api 上游容量/渠道问题，**非 Key/提示词/模型名问题**，失败调用不产图不计费；默认 `gpt-image-2` 由 newapi 网关侧兜底，插件只对**瞬时抖动同模型重试 1 次**；若显式用 4K 档撞上容量问题则**直接报错**（稍后重试、或降级回默认 2K），也可前往 https://88api.net 后台联系客服。
+- **生图错误按类型分流**（`classifyImgError`，判定口径同参考插件）：① **确定性错误**（401/无权限、内容审核/nsfw、`model_not_found`/端点不匹配、400 参数）→ **立即停并对症诊断**，换模型/重试都无用；② **熔断/容量/断渠道** → 报错并提示（默认 image2 由网关兜底；4K 档失败交用户决定重试/降级）；③ **瞬时抖动**（fetch failed / timeout / socket hang up / 502/504）→ **同模型快速重试 1 次**，再不行报错。
+- **不满意画面内容或参考还原度**：手动 `--ref <首图>` 垫图重出（锁角色/产品一致性），或 `--model 4k` 换更高清档重试——每次成功后 CLI 也会提示这一点。
 - **参考图生图（img2img / 垫图）**：任意个 `--ref <本地图>` → `POST /v1/images/edits`（multipart，字段 `image[]` 可多次）。实测：喂一张产品/角色图 + 提示词，能保留主体形态换场景/换光——**功能三保「产品外观/人物身份一致」的首选**（`gpt-image-2` 实测 2MB PNG 垫图稳定）。
-- 尺寸：`gpt-image-2-4k` 用 4K 像素尺寸表（16:9→**3840×2160**、4:3→3264×2448、3:4→2448×3264、1:1→2880²，均 ≤ 后端最长边上限 3840）；`gpt-image-2` 用 2K 像素尺寸表（16:9≈2048×1152、2:3=1360×2048、1:1=2048²）。**尺寸表 = `88api-image-gen` 的 `SIZE_MATRIX`（2K/4K 逐档一致，4K 不是把 2K 翻倍——翻倍会超 3840 最长边被上游拒）**；提示词尾部追加"画幅约束"后缀（`请严格按照 W:H … 画幅生成…`）压稳比例；参考图走 multipart `image[]`。
+- 尺寸：4K 档（`--model 4k`）用 4K 像素尺寸表（16:9→**3840×2160**、4:3→3264×2448、3:4→2448×3264、1:1→2880²，均 ≤ 后端最长边上限 3840）；`gpt-image-2` 用 2K 像素尺寸表（16:9≈2048×1152、2:3=1360×2048、1:1=2048²）。**尺寸表 = `88api-image-gen` 的 `SIZE_MATRIX`（2K/4K 逐档一致，4K 不是把 2K 翻倍——翻倍会超 3840 最长边被上游拒）**；提示词尾部追加"画幅约束"后缀（`请严格按照 W:H … 画幅生成…`）压稳比例；参考图走 multipart `image[]`。
 - 计费按 token（`usage.output_tokens` 的 image_tokens）——**批量出锚定图前先 1 张试方向**。
 
 ### 授权真人身份直传

@@ -1,11 +1,11 @@
 {
   "name": "seedance-studio",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "一个插件调用 88API 全部视频模型，一句话出短片和广告片，还能反推参考视频。适配 Claude、Codex、ZCode、DSH 等多种客户端！",
-  "homepage": "https://88api.ai/",
+  "homepage": "https://88api.net/",
   "author": {
     "name": "88api.ai",
-    "url": "https://88api.ai/"
+    "url": "https://88api.net/"
   },
   "repository": "https://github.com/blackdm666/88API-Video-Studio",
   "license": "MIT",
@@ -20,7 +20,7 @@
       "Interactive",
       "Write"
     ],
-    "websiteURL": "https://88api.ai/",
+    "websiteURL": "https://88api.net/",
     "brandColor": "#55A6A5",
     "composerIcon": "./assets/composer-icon.png",
     "logo": "./assets/plugin-logo.png",

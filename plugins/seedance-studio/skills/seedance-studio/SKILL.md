@@ -70,7 +70,7 @@ node "<SKILL_DIR>/scripts/studio.mjs" <参数>
 - 用户明确调用 88API-Video-Studio 生成产品图、角色图、场景图、关键帧或锚定图时，使用本插件的 `image` 子命令，不得自动转去 Nano Banana。
 - 出厂默认模型为 `gpt-image-2`；普通生图省略 `--model`，CLI 使用已保存模型或出厂默认值。
 - 用户点名 `gpt-image-2.5-flare` 或 `gpt-image-2.5-sunburst` 时传入对应精确 ID；两者使用插件 2K 预设，支持文生图与 `--ref` 编辑。若同时要求 4K，先说明当前插件仅暴露该模型的 2K 预设，不要擅自替换模型。
-- 只有用户明确要求“4K”且未指定其它模型，或点名 `gpt-image-2-4k` 时，才为本次调用传 `--model gpt-image-2-4k`。
+- 只有用户明确要求“4K”且未指定其它模型，或点名 `gpt-image-2-4k` 时，才为本次调用传 `--model 4k`（仍是 `gpt-image-2`，插件按 4K 尺寸提交；88API 已没有单独的 `gpt-image-2-4k` 模型）。
 - 只有用户明确点名 Nano Banana、Gemini 或其具体图片模型时，才转交 Gemini 图片插件。不得因为“产品图、复杂、高质量、多参考”自行改用 Gemini。
 - 开始前运行 `preflight --scope image --json`。只要结果 `ready=true`，直接继续生图；不得再次询问 Key。
 

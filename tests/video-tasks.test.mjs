@@ -128,22 +128,32 @@ test("local images upload with a SHA-256 ticket, without sending the API Key to 
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url: String(url), options });
-    if (String(url) === "https://88api.ai/v1/media/uploads") {
+    if (String(url) === "https://88api.net/v1/media/uploads") {
       assert.equal(options.headers.Authorization, "Bearer test-only-key");
       assert.deepEqual(JSON.parse(options.body), { size: png.length, mime_type: "image/png", sha256: createHash("sha256").update(png).digest("base64url") });
-      return Response.json({ url: "https://assets.88api.ai/media/ref.png", upload_url: "https://assets.88api.ai/media/ref.png", method: "PUT", headers: { "Content-Type": "image/png", "X-Media-Upload-Token": "scoped" } });
+      return Response.json({ url: "https://assets.88api.net/media/ref.png", upload_url: "https://assets.88api.net/media/ref.png", method: "PUT", headers: { "Content-Type": "image/png", "X-Media-Upload-Token": "scoped" } });
     }
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.headers["X-Media-Upload-Token"], "scoped");
     assert.equal(options.headers["Content-Length"], String(png.length));
     assert.deepEqual(options.body, png);
-    return Response.json({ url: "https://assets.88api.ai/media/ref.png" }, { status: 201 });
+    return Response.json({ url: "https://assets.88api.net/media/ref.png" }, { status: 201 });
   });
   const payload = { images: [{ localImage: path }], metadata: { firstFrame: { localImage: path } } };
-  const ready = await prepareVideoMedia({ baseUrl: "https://88api.ai", apiKey: "test-only-key" }, payload, { payloadKind: "unified" });
+  const ready = await prepareVideoMedia({ baseUrl: "https://88api.net", apiKey: "test-only-key" }, payload, { payloadKind: "unified" });
   assert.equal(calls.length, 2); // duplicate local references reuse one upload
-  assert.deepEqual(ready, { images: ["https://assets.88api.ai/media/ref.png"], metadata: { firstFrame: "https://assets.88api.ai/media/ref.png" } });
+  assert.deepEqual(ready, { images: ["https://assets.88api.net/media/ref.png"], metadata: { firstFrame: "https://assets.88api.net/media/ref.png" } });
   assert.deepEqual(payload.images[0], { localImage: path });
+});
+
+test("upload tickets on the legacy assets.88api.ai host are still accepted", async (t) => {
+  const dir = tempDir(t), path = join(dir, "ref.png"); writeFileSync(path, png);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).endsWith("/v1/media/uploads")) return Response.json({ url: "https://assets.88api.ai/media/old.png", upload_url: "https://assets.88api.ai/media/old.png", method: "PUT", headers: { "Content-Type": "image/png", "X-Media-Upload-Token": "scoped" } });
+    return Response.json({ url: "https://assets.88api.ai/media/old.png" }, { status: 201 });
+  });
+  const ready = await prepareVideoMedia({ baseUrl: "https://88api.net", apiKey: "test-only-key" }, { images: [{ localImage: path }] }, { payloadKind: "unified" });
+  assert.deepEqual(ready, { images: ["https://assets.88api.ai/media/old.png"] });
 });
 
 test("untrusted upload destinations are rejected before forwarding upload credentials", async (t) => {
@@ -153,7 +163,7 @@ test("untrusted upload destinations are rejected before forwarding upload creden
     calls++;
     return Response.json({ url: "https://evil.example/ref", upload_url: "https://evil.example/ref", method: "PUT", headers: { "Content-Type": "image/png", "X-Media-Upload-Token": "scoped" } });
   });
-  await assert.rejects(prepareVideoMedia({ baseUrl: "https://88api.ai", apiKey: "test-only-key" }, { images: [{ localImage: path }] }, { payloadKind: "unified" }), /不符合 88API/);
+  await assert.rejects(prepareVideoMedia({ baseUrl: "https://88api.net", apiKey: "test-only-key" }, { images: [{ localImage: path }] }, { payloadKind: "unified" }), /不符合 88API/);
   assert.equal(calls, 1);
 });
 
